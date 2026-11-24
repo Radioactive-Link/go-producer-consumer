@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"github.com/google/uuid"
 	"sync"
 	"time"
@@ -90,7 +89,7 @@ func (buffer *RequestBuffer) Produce(req Request) {
 	buffer.full.signal() // buffer may be full now
 }
 
-func (buffer *RequestBuffer) Consume() {
+func (buffer *RequestBuffer) Consume() Request {
 	buffer.full.wait()
 	buffer.mutex.wait()
 
@@ -102,11 +101,5 @@ func (buffer *RequestBuffer) Consume() {
 	buffer.empty.signal() // buffer may be empty now
 
 	// consume
-	processRequest(req)
-}
-
-func processRequest(req Request) {
-	fmt.Println("Processing request")
-	time.Sleep(req.Work)
-	fmt.Println("Done processing")
+	return req
 }

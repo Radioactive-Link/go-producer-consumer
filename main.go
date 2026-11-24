@@ -26,8 +26,15 @@ func makeConsumer(wg *sync.WaitGroup, buf *RequestBuffer) func() {
 	wg.Add(1)
 	return func() {
 		defer wg.Done()
-		buf.Consume()
+		req := buf.Consume()
+		processRequest(req)
 	}
+}
+
+func processRequest(req Request) {
+	fmt.Println("Processing request")
+	time.Sleep(req.Work)
+	fmt.Println("Done processing request")
 }
 
 func main() {

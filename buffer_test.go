@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/google/uuid"
 	"sync"
 	"testing"
 	"time"
@@ -33,4 +34,62 @@ func TestCountingSemaphoreWorksConcurrently(t *testing.T) {
 	}
 	// wait on all goroutines to finish
 	wg.Wait()
+}
+
+func TestNoRequestsAreLostOrDuplicated(t *testing.T) {
+	const produceAmount = 250
+	var wg sync.WaitGroup
+
+	b := InitRequestBuffer()
+	created := make(map[uuid.UUID]struct{})
+	seen := make(map[uuid.UUID]struct{})
+
+	producer := func() {
+		id := uuid.New()
+		created[id] = struct{}{}
+
+		b.Produce(Request{
+			Id:   id,
+			Work: 2 * time.Millisecond,
+		})
+	}
+	consumer := func() {
+		req := b.Consume()
+		_, exists := seen[req.Id]
+		if exists {
+			t.Error("consumer read a duplicate id")
+		}
+		seen[req.Id] = struct{}{}
+	}
+
+	wg.Add(1)
+	produceCycle := func() {
+		defer wg.Done()
+		for range produceAmount {
+			producer() // sync
+		}
+	}
+	wg.Add(1)
+	consumeCycle := func() {
+		defer wg.Done()
+		for range produceAmount {
+			consumer() // sync
+		}
+	}
+
+	// run
+	go produceCycle()
+	go consumeCycle()
+	wg.Wait()
+
+	// all requests were read
+	if len(seen) != len(created) {
+		t.Error("amount produced does not match amount read")
+	}
+	for id := range created {
+		_, exists := seen[id]
+		if !exists {
+			t.Error("a request was not read")
+		}
+	}
 }
