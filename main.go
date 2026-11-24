@@ -8,17 +8,22 @@ import (
 )
 
 const numConsumers uint = 3
+const requestAmount uint = 30
 
 func makeProducer(gen *rand.Rand, wg *sync.WaitGroup, buf *RequestBuffer) func() {
 	min, max := 1, 5 // time range in seconds
 	wg.Add(1)
 	return func() {
 		defer wg.Done()
-		// generate a request with a random workload
-		req := Request{
-			Work: time.Duration(min+gen.IntN(max-min+1)) * time.Second,
+
+		for range requestAmount {
+			// generate a request with a random workload
+			req := Request{
+				Work: time.Duration(min+gen.IntN(max-min+1)) * time.Second,
+			}
+			buf.Produce(req)
+			time.Sleep(20 * time.Millisecond)
 		}
-		buf.Produce(req)
 	}
 }
 
@@ -26,8 +31,11 @@ func makeConsumer(wg *sync.WaitGroup, buf *RequestBuffer) func() {
 	wg.Add(1)
 	return func() {
 		defer wg.Done()
-		req := buf.Consume()
-		processRequest(req)
+
+		for {
+			req := buf.Consume()
+			processRequest(req)
+		}
 	}
 }
 
@@ -55,4 +63,6 @@ func main() {
 	}
 
 	wg.Wait()
+
+	fmt.Println("Done!")
 }
