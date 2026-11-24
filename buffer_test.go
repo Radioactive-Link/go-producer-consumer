@@ -94,7 +94,7 @@ func TestNoRequestsAreLostOrDuplicated(t *testing.T) {
 	}
 }
 
-func TestRequestProcessingOrderIsFIFO(t *testing.T) {
+func TestBufferOrderIsFIFO(t *testing.T) {
 	var wg sync.WaitGroup
 	const produceAmount = 250
 

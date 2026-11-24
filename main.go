@@ -25,8 +25,11 @@ func makeProducer(gen *rand.Rand, wg *sync.WaitGroup, buf *RequestBuffer) func()
 			time.Sleep(20 * time.Millisecond)
 		}
 
+		// assumption: there is only one producer. Multiple producers will require a
+		//   separate wait group so that the "poison" is only added after all requests
+		//   have been pushed.
 		// once all requests are sent, terminate workers.
-		// since scheduling is FIFO, this does not leave any unprocessed requests in the queue.
+		// since the buffer is FIFO, this does not leave any unprocessed requests in the queue.
 		buf.Produce(Request{
 			Poison: true,
 		})
