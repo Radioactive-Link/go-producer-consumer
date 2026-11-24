@@ -11,8 +11,8 @@ const bufferLen uint = 5
 
 // Represents a request for performing work. Producer generates `Request`s, Consumers process them.
 type Request struct {
-	Id     uuid.UUID
-	WorkMs time.Duration
+	Id   uuid.UUID
+	Work time.Duration
 }
 
 // Counting semaphore implementation
@@ -54,7 +54,7 @@ type RequestBuffer struct {
 }
 
 func InitRequestBuffer() *RequestBuffer {
-	empty, full := sync.Mutex{}, sync.Mutex{}
+	var empty, full sync.Mutex
 	emptyCond, fullCond := sync.NewCond(&empty), sync.NewCond(&full)
 
 	return &RequestBuffer{
@@ -102,6 +102,6 @@ func (buffer *RequestBuffer) Consume() {
 
 func processRequest(req Request) {
 	fmt.Println("Processing request")
-	time.Sleep(req.WorkMs)
+	time.Sleep(req.Work)
 	fmt.Println("Done processing")
 }

@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"github.com/google/uuid"
 	"math/rand/v2"
 	"time"
 )
@@ -14,8 +13,7 @@ func makeProducer(gen *rand.Rand, buf *RequestBuffer) func() {
 	return func() {
 		// generate a request with a random workload
 		req := Request{
-			Id:     uuid.New(),
-			WorkMs: time.Duration(min+gen.IntN(max-min+1)) * time.Second,
+			Work: time.Duration(min+gen.IntN(max-min+1)) * time.Second,
 		}
 		buf.Produce(req)
 	}
