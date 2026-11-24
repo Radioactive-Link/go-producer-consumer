@@ -93,3 +93,55 @@ func TestNoRequestsAreLostOrDuplicated(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestProcessingOrderIsFIFO(t *testing.T) {
+	var wg sync.WaitGroup
+	const produceAmount = 250
+
+	b := InitRequestBuffer()
+	outOrder := make([]uuid.UUID, 0, produceAmount)
+	inOrder := make([]uuid.UUID, 0, produceAmount)
+
+	producer := func() {
+		id := uuid.New()
+		inOrder = append(inOrder, id)
+		b.Produce(Request{
+			Id:   id,
+			Work: 2 * time.Millisecond,
+		})
+	}
+	consumer := func() {
+		req := b.Consume()
+		outOrder = append(outOrder, req.Id)
+	}
+
+	wg.Add(1)
+	produceCycle := func() {
+		defer wg.Done()
+		for range produceAmount {
+			producer() // sync
+		}
+	}
+	wg.Add(1)
+	consumeCycle := func() {
+		defer wg.Done()
+		for range produceAmount {
+			consumer() // sync
+		}
+	}
+
+	// run
+	go produceCycle()
+	go consumeCycle()
+	wg.Wait()
+
+	// check order
+	if len(inOrder) != len(outOrder) {
+		t.Fatal("Did not process all requests")
+	}
+	for i := range inOrder {
+		if inOrder[i] != outOrder[i] {
+			t.Fatalf("Did not process requests in a FIFO manner at %d", i)
+		}
+	}
+}
