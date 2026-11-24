@@ -10,8 +10,9 @@ const bufferLen uint = 5
 
 // Represents a request for performing work. Producer generates `Request`s, Consumers process them.
 type Request struct {
-	Id   uuid.UUID
-	Work time.Duration
+	Id     uuid.UUID
+	Work   time.Duration
+	Poison bool
 }
 
 // Counting semaphore implementation

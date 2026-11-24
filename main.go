@@ -24,6 +24,12 @@ func makeProducer(gen *rand.Rand, wg *sync.WaitGroup, buf *RequestBuffer) func()
 			buf.Produce(req)
 			time.Sleep(20 * time.Millisecond)
 		}
+
+		// once all requests are sent, terminate workers.
+		// since scheduling is FIFO, this does not leave any unprocessed requests in the queue.
+		buf.Produce(Request{
+			Poison: true,
+		})
 	}
 }
 
@@ -34,9 +40,20 @@ func makeConsumer(wg *sync.WaitGroup, buf *RequestBuffer) func() {
 
 		for {
 			req := buf.Consume()
+			if req.Poison {
+				propogateTermination(buf)
+				fmt.Println("Consumer exiting: received kill signal")
+				break
+			}
 			processRequest(req)
 		}
 	}
+}
+
+func propogateTermination(buf *RequestBuffer) {
+	buf.Produce(Request{
+		Poison: true,
+	})
 }
 
 func processRequest(req Request) {
