@@ -29,8 +29,7 @@ func makeConsumer(buf *RequestBuffer) func() {
 
 func main() {
 	fmt.Println("Initializing workers")
-	rng := rand.New(rand.NewPCG(4, 2))
-	workGenerator := rand.New(rng)
+	workGenerator := rand.New(rand.NewPCG(4, 2))
 
 	buf := InitRequestBuffer()
 	producer := makeProducer(workGenerator, buf)
