@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/google/uuid"
 	"math/rand/v2"
 	"sync"
 	"time"
@@ -17,6 +18,7 @@ func makeProducer(gen *rand.Rand, wg *sync.WaitGroup, buf *RequestBuffer) func()
 		defer wg.Done()
 
 		for range requestAmount {
+			fmt.Println("[PRODUCER] Generating a request")
 			// generate a request with a random workload
 			req := Request{
 				Work: time.Duration(min+gen.IntN(max-min+1)) * time.Second,
@@ -40,15 +42,19 @@ func makeConsumer(wg *sync.WaitGroup, buf *RequestBuffer) func() {
 	wg.Add(1)
 	return func() {
 		defer wg.Done()
+		// id for this consumer
+		id := uuid.New()
 
 		for {
 			req := buf.Consume()
 			if req.Poison {
 				propogateTermination(buf)
-				fmt.Println("Consumer exiting: received kill signal")
+				fmt.Printf("[CONSUMER %s]: exiting, received kill signal\n", id)
 				break
 			}
-			processRequest(req)
+			fmt.Printf("[CONSUMER %s]: Processing request\n", id)
+			time.Sleep(req.Work)
+			fmt.Printf("[CONSUMER %s]: Done processing request\n", id)
 		}
 	}
 }
@@ -57,12 +63,6 @@ func propogateTermination(buf *RequestBuffer) {
 	buf.Produce(Request{
 		Poison: true,
 	})
-}
-
-func processRequest(req Request) {
-	fmt.Println("Processing request")
-	time.Sleep(req.Work)
-	fmt.Println("Done processing request")
 }
 
 func main() {
