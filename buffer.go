@@ -43,9 +43,9 @@ func (semaphore *CountingSemaphore) signal() {
 // Circular buffer representing request for work
 type RequestBuffer struct {
 	// sync
-	mutex *sync.Mutex
-	empty *CountingSemaphore
-	full  *CountingSemaphore
+	mutex *CountingSemaphore // counts 1 to 0, locking the requests buffer, head, and tail
+	empty *CountingSemaphore // counts 5 to 0: how many spaces are empty
+	full  *CountingSemaphore // counts 0 to 5: how many spaces are full
 
 	// io
 	head     int
@@ -55,10 +55,14 @@ type RequestBuffer struct {
 
 func InitRequestBuffer() *RequestBuffer {
 	var bufMutex, empty, full sync.Mutex
-	emptyCond, fullCond := sync.NewCond(&empty), sync.NewCond(&full)
+	bufCond, emptyCond, fullCond := sync.NewCond(&bufMutex), sync.NewCond(&empty), sync.NewCond(&full)
 
 	return &RequestBuffer{
-		mutex: &bufMutex,
+		mutex: &CountingSemaphore{
+			mutex: &bufMutex,
+			count: 1,
+			cond:  bufCond,
+		},
 		empty: &CountingSemaphore{
 			mutex: &empty,
 			count: 5, // buffer starts empty (all slots available)
@@ -76,25 +80,25 @@ func InitRequestBuffer() *RequestBuffer {
 
 func (buffer *RequestBuffer) Produce(req Request) {
 	buffer.empty.wait()
-	buffer.mutex.Lock()
+	buffer.mutex.wait()
 
 	// produce
 	buffer.requests[buffer.head] = req
 	buffer.head = (buffer.head + 1) % int(bufferLen)
 
-	buffer.mutex.Unlock()
+	buffer.mutex.signal()
 	buffer.full.signal() // buffer may be full now
 }
 
 func (buffer *RequestBuffer) Consume() {
 	buffer.full.wait()
-	buffer.mutex.Lock()
+	buffer.mutex.wait()
 
 	// remove item
 	req := buffer.requests[buffer.tail]
 	buffer.tail = (buffer.tail + 1) % int(bufferLen)
 
-	buffer.mutex.Unlock()
+	buffer.mutex.signal()
 	buffer.empty.signal() // buffer may be empty now
 
 	// consume
