@@ -54,10 +54,11 @@ type RequestBuffer struct {
 }
 
 func InitRequestBuffer() *RequestBuffer {
-	var empty, full sync.Mutex
+	var bufMutex, empty, full sync.Mutex
 	emptyCond, fullCond := sync.NewCond(&empty), sync.NewCond(&full)
 
 	return &RequestBuffer{
+		mutex: &bufMutex,
 		empty: &CountingSemaphore{
 			mutex: &empty,
 			count: 5, // buffer starts empty (all slots available)
