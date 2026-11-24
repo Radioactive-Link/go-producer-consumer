@@ -18,7 +18,7 @@ func TestCountingSemaphoreWorksConcurrently(t *testing.T) {
 
 	// test concurrently
 	for i := range 3 {
-		wg.Add(i)
+		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			s.wait()

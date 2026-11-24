@@ -3,14 +3,17 @@ package main
 import (
 	"fmt"
 	"math/rand/v2"
+	"sync"
 	"time"
 )
 
 const numConsumers uint = 3
 
-func makeProducer(gen *rand.Rand, buf *RequestBuffer) func() {
+func makeProducer(gen *rand.Rand, wg *sync.WaitGroup, buf *RequestBuffer) func() {
 	min, max := 1, 5 // time range in seconds
+	wg.Add(1)
 	return func() {
+		defer wg.Done()
 		// generate a request with a random workload
 		req := Request{
 			Work: time.Duration(min+gen.IntN(max-min+1)) * time.Second,
@@ -19,8 +22,10 @@ func makeProducer(gen *rand.Rand, buf *RequestBuffer) func() {
 	}
 }
 
-func makeConsumer(buf *RequestBuffer) func() {
+func makeConsumer(wg *sync.WaitGroup, buf *RequestBuffer) func() {
+	wg.Add(1)
 	return func() {
+		defer wg.Done()
 		buf.Consume()
 	}
 }
@@ -29,11 +34,12 @@ func main() {
 	fmt.Println("Initializing workers")
 	workGenerator := rand.New(rand.NewPCG(4, 2))
 
+	var wg sync.WaitGroup
 	buf := InitRequestBuffer()
-	producer := makeProducer(workGenerator, buf)
+	producer := makeProducer(workGenerator, &wg, buf)
 	consumers := make([]func(), numConsumers)
 	for i := range consumers {
-		consumers[i] = makeConsumer(buf)
+		consumers[i] = makeConsumer(&wg, buf)
 	}
 
 	go producer()
@@ -41,5 +47,5 @@ func main() {
 		go consumer()
 	}
 
-	time.Sleep(10 * time.Second)
+	wg.Wait()
 }
