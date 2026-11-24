@@ -48,7 +48,7 @@ func makeConsumer(wg *sync.WaitGroup, buf *RequestBuffer) func() {
 		for {
 			req := buf.Consume()
 			if req.Poison {
-				propogateTermination(buf)
+				propagateTermination(buf)
 				fmt.Printf("[CONSUMER %s]: exiting, received kill signal\n", id)
 				break
 			}
@@ -59,7 +59,7 @@ func makeConsumer(wg *sync.WaitGroup, buf *RequestBuffer) func() {
 	}
 }
 
-func propogateTermination(buf *RequestBuffer) {
+func propagateTermination(buf *RequestBuffer) {
 	buf.Produce(Request{
 		Poison: true,
 	})
