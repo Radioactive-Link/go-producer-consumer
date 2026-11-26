@@ -1,18 +1,20 @@
 package main
 
 import (
-	"github.com/google/uuid"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 )
 
-const bufferLen uint = 5
+const bufferLen uint = 20
 
 // Represents a request for performing work. Producer generates `Request`s, Consumers process them.
 type Request struct {
-	Id     uuid.UUID
-	Work   time.Duration
-	Poison bool
+	Id      uuid.UUID
+	Work    time.Duration
+	Created time.Time
+	Poison  bool
 }
 
 // Counting semaphore implementation
@@ -43,13 +45,14 @@ func (semaphore *CountingSemaphore) signal() {
 // Circular buffer representing request for work
 type RequestBuffer struct {
 	// sync
-	mutex *CountingSemaphore // counts 1 to 0, locking the requests buffer, head, and tail
+	mutex *CountingSemaphore // counts 1 to 0, locking the requests buffer, head, tail, and count
 	empty *CountingSemaphore // counts 5 to 0: how many spaces are empty
 	full  *CountingSemaphore // counts 0 to 5: how many spaces are full
 
 	// io
 	head     int
 	tail     int
+	count    int // for display
 	requests [bufferLen]Request
 }
 
@@ -65,7 +68,7 @@ func InitRequestBuffer() *RequestBuffer {
 		},
 		empty: &CountingSemaphore{
 			mutex: &empty,
-			count: 5, // buffer starts empty (all slots available)
+			count: int(bufferLen), // buffer starts empty (all slots available)
 			cond:  emptyCond,
 		},
 		full: &CountingSemaphore{
@@ -73,8 +76,9 @@ func InitRequestBuffer() *RequestBuffer {
 			count: 0,
 			cond:  fullCond,
 		},
-		head: 0,
-		tail: 0,
+		head:  0,
+		tail:  0,
+		count: 0,
 	}
 }
 
@@ -85,6 +89,9 @@ func (buffer *RequestBuffer) Produce(req Request) {
 	// produce
 	buffer.requests[buffer.head] = req
 	buffer.head = (buffer.head + 1) % int(bufferLen)
+	buffer.count++
+
+	buffer.display(true)
 
 	buffer.mutex.signal()
 	buffer.full.signal() // buffer may be full now
@@ -97,6 +104,9 @@ func (buffer *RequestBuffer) Consume() Request {
 	// remove item
 	req := buffer.requests[buffer.tail]
 	buffer.tail = (buffer.tail + 1) % int(bufferLen)
+	buffer.count--
+
+	buffer.display(false)
 
 	buffer.mutex.signal()
 	buffer.empty.signal() // buffer may be empty now

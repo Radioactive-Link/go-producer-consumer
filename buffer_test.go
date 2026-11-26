@@ -1,10 +1,11 @@
 package main
 
 import (
-	"github.com/google/uuid"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // verify that the counting semaphore implementation is correct
