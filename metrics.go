@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -72,12 +73,16 @@ func reportResults(numConsumers int) {
 		totalProducerBlockedTime.Round(time.Millisecond),
 	)
 
-	writeReport(
+	err := writeReport(
 		averageWaitTime,
 		averageTurnaroundTime,
 		totalProducerBlockedTime,
 		numConsumers,
 	)
+
+	if err != nil {
+		fmt.Printf("Failed to write report: %s\n", err.Error())
+	}
 }
 
 func writeReport(
@@ -85,12 +90,17 @@ func writeReport(
 	averageTurnaroundTime,
 	totalProducerBlockedTime time.Duration,
 	numConsumers int,
-) {
+) (err error) {
 	csv, err := os.OpenFile("report.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
-		fmt.Errorf("Failed to write report: %s", err.Error())
+		return err
 	}
-	fmt.Fprintf(
+	defer func() {
+		if closeErr := csv.Close(); closeErr != nil {
+			err = errors.Join(err, closeErr)
+		}
+	}()
+	_, err = fmt.Fprintf(
 		csv,
 		"%.3f,%.3f,%.3f,%d,%d\n",
 		totalProducerBlockedTime.Seconds(),
@@ -99,4 +109,5 @@ func writeReport(
 		bufferLen,
 		numConsumers,
 	)
+	return err
 }
