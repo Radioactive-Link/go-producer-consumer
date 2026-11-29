@@ -47,7 +47,7 @@ func (buf *RequestBuffer) display(changeDirection bool) {
 		storage += "-"
 	}
 	// close
-	storage += "]" // final (example): [###..]
+	storage += "]" // final (example): [###--]
 
 	if changeDirection {
 		direction = "+"
