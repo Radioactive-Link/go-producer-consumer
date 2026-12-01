@@ -18,7 +18,7 @@ go run -race . -async # run experiments concurrently with data race detection
 Output is appended to `report.csv`. To run experiments from a clean slate, erase the saved results. The header can be kept for easier analysis.
 
 ```csv
-producer_blocked_time,avg_wait_time,avg_turnaround_time,buffer_size,num_workers
+producer_blocked_time,avg_wait_time,avg_turnaround_time,runtime,throughput,buffer_size,num_workers
 ```
 
 ## Result Screenshots
