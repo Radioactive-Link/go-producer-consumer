@@ -8,25 +8,45 @@ import (
 	"time"
 )
 
-// metrics
-var start = time.Now()
-var timeMutex sync.Mutex
+type Metrics struct {
+	mutex                    *sync.Mutex
+	start                    time.Time
+	end                      time.Time
+	totalTurnaroundTime      time.Duration
+	totalWaitTime            time.Duration
+	totalProducerBlockedTime time.Duration
 
-// how long a request took from creation to processed
-var totalTurnaroundTime time.Duration
-
-// how long a request was waiting in a queue
-var totalWaitTime time.Duration
-
-// how long the producer had to block in total
-var totalProducerBlockedTime time.Duration
-
-func clearMetrics() {
-	start = time.Now()
-	totalTurnaroundTime, totalWaitTime, totalProducerBlockedTime = time.Duration(0), time.Duration(0), time.Duration(0)
+	// derived
+	runtime               time.Duration
+	throughput            float64
+	averageTurnaroundTime time.Duration
+	averageWaitTime       time.Duration
 }
 
-func (buf *RequestBuffer) display(changeDirection bool) {
+func NewMetrics(mu *sync.Mutex) Metrics {
+	return Metrics{
+		start: time.Now(),
+		mutex: mu,
+	}
+}
+
+func (m *Metrics) WithDerived(ec *ExperimentConfig) Metrics {
+	rad := time.Duration(ec.requestAmount)
+	runtime := time.Since(m.start)
+	return Metrics{
+		start:                    m.start,
+		totalTurnaroundTime:      m.totalTurnaroundTime,
+		totalWaitTime:            m.totalWaitTime,
+		totalProducerBlockedTime: m.totalProducerBlockedTime,
+
+		runtime:               runtime,
+		throughput:            float64(ec.requestAmount) / runtime.Seconds(),
+		averageWaitTime:       m.totalWaitTime / rad,
+		averageTurnaroundTime: m.totalTurnaroundTime / rad,
+	}
+}
+
+func (buf *RequestBuffer) display(changeDirection bool, metrics *Metrics) {
 	var count int
 
 	// safe read
@@ -58,56 +78,48 @@ func (buf *RequestBuffer) display(changeDirection bool) {
 		direction += " FULL"
 	}
 
-	seconds = fmt.Sprintf("%6.2fs", time.Since(start).Seconds())
+	metrics.mutex.Lock()
+	seconds = fmt.Sprintf("%6.2fs", time.Since(metrics.start).Seconds())
+	metrics.mutex.Unlock()
 
 	fmt.Printf("%s, %s %s\n", seconds, storage, direction)
 }
 
-func reportResults(numConsumers int) {
-	averageWaitTime := totalWaitTime / time.Duration(requestAmount)
-	averageTurnaroundTime := totalTurnaroundTime / time.Duration(requestAmount)
+func reportResults(metrics *Metrics, ec *ExperimentConfig) {
+	dm := metrics.WithDerived(ec)
 
 	fmt.Printf("average wait time: %v\naverage turnaround time: %v\nproducer blocked time: %v\n",
-		averageWaitTime.Round(time.Millisecond),
-		averageTurnaroundTime.Round(time.Millisecond),
-		totalProducerBlockedTime.Round(time.Millisecond),
+		dm.averageWaitTime.Round(time.Millisecond),
+		dm.averageTurnaroundTime.Round(time.Millisecond),
+		dm.totalProducerBlockedTime.Round(time.Millisecond),
 	)
 
-	err := writeReport(
-		averageWaitTime,
-		averageTurnaroundTime,
-		totalProducerBlockedTime,
-		numConsumers,
-	)
+	writeReport := func() (err error) {
+		csv, err := os.OpenFile("report2.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			if closeErr := csv.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}()
+		_, err = fmt.Fprintf(
+			csv,
+			"%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d\n",
+			dm.totalProducerBlockedTime.Seconds(),
+			dm.averageWaitTime.Seconds(),
+			dm.averageTurnaroundTime.Seconds(),
+			dm.runtime.Seconds(),
+			dm.throughput,
+			bufferLen,
+			ec.consumerAmount,
+		)
+		return err
+	}
 
+	err := writeReport()
 	if err != nil {
 		fmt.Printf("Failed to write report: %s\n", err.Error())
 	}
-}
-
-func writeReport(
-	averageWaitTime,
-	averageTurnaroundTime,
-	totalProducerBlockedTime time.Duration,
-	numConsumers int,
-) (err error) {
-	csv, err := os.OpenFile("report.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if closeErr := csv.Close(); closeErr != nil {
-			err = errors.Join(err, closeErr)
-		}
-	}()
-	_, err = fmt.Fprintf(
-		csv,
-		"%.3f,%.3f,%.3f,%d,%d\n",
-		totalProducerBlockedTime.Seconds(),
-		averageWaitTime.Seconds(),
-		averageTurnaroundTime.Seconds(),
-		bufferLen,
-		numConsumers,
-	)
-	return err
 }

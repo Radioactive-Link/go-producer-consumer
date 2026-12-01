@@ -7,8 +7,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const bufferLen uint = 20
-
 // Represents a request for performing work. Producer generates `Request`s, Consumers process them.
 type Request struct {
 	Id      uuid.UUID
@@ -82,7 +80,7 @@ func InitRequestBuffer() *RequestBuffer {
 	}
 }
 
-func (buffer *RequestBuffer) Produce(req Request) {
+func (buffer *RequestBuffer) Produce(req Request, metrics *Metrics) {
 	buffer.empty.wait()
 	buffer.mutex.wait()
 
@@ -91,13 +89,13 @@ func (buffer *RequestBuffer) Produce(req Request) {
 	buffer.head = (buffer.head + 1) % int(bufferLen)
 	buffer.count++
 
-	buffer.display(true)
+	buffer.display(true, metrics)
 
 	buffer.mutex.signal()
 	buffer.full.signal() // buffer may be full now
 }
 
-func (buffer *RequestBuffer) Consume() Request {
+func (buffer *RequestBuffer) Consume(metrics *Metrics) Request {
 	buffer.full.wait()
 	buffer.mutex.wait()
 
@@ -106,7 +104,7 @@ func (buffer *RequestBuffer) Consume() Request {
 	buffer.tail = (buffer.tail + 1) % int(bufferLen)
 	buffer.count--
 
-	buffer.display(false)
+	buffer.display(false, metrics)
 
 	buffer.mutex.signal()
 	buffer.empty.signal() // buffer may be empty now

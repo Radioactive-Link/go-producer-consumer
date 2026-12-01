@@ -44,18 +44,22 @@ func TestNoRequestsAreLostOrDuplicated(t *testing.T) {
 	b := InitRequestBuffer()
 	created := make(map[uuid.UUID]struct{})
 	seen := make(map[uuid.UUID]struct{})
+	m := NewMetrics(&sync.Mutex{})
 
 	producer := func() {
 		id := uuid.New()
 		created[id] = struct{}{}
 
-		b.Produce(Request{
-			Id:   id,
-			Work: 2 * time.Millisecond,
-		})
+		b.Produce(
+			Request{
+				Id:   id,
+				Work: 2 * time.Millisecond,
+			},
+			&m,
+		)
 	}
 	consumer := func() {
-		req := b.Consume()
+		req := b.Consume(&m)
 		_, exists := seen[req.Id]
 		if exists {
 			t.Error("consumer read a duplicate id")
@@ -102,17 +106,21 @@ func TestBufferOrderIsFIFO(t *testing.T) {
 	b := InitRequestBuffer()
 	outOrder := make([]uuid.UUID, 0, produceAmount)
 	inOrder := make([]uuid.UUID, 0, produceAmount)
+	m := NewMetrics(&sync.Mutex{})
 
 	producer := func() {
 		id := uuid.New()
 		inOrder = append(inOrder, id)
-		b.Produce(Request{
-			Id:   id,
-			Work: 2 * time.Millisecond,
-		})
+		b.Produce(
+			Request{
+				Id:   id,
+				Work: 2 * time.Millisecond,
+			},
+			&m,
+		)
 	}
 	consumer := func() {
-		req := b.Consume()
+		req := b.Consume(&m)
 		outOrder = append(outOrder, req.Id)
 	}
 
